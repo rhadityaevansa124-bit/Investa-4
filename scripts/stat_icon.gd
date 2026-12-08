@@ -1,0 +1,93 @@
+extends Control
+## Ikon kecil yang digambar lewat kode. kind: coin, star, paw, speaker, screen, heart,
+## person, pause, check, refresh, warn. Properti color dipakai ikon satu warna (paw, person, pause, check, refresh).
+## Digambar di kotak 30x30 lalu diskalakan mengikuti ukuran kontrol.
+
+var kind: String = "coin":
+    set(v):
+        kind = v
+        queue_redraw()
+
+const BROWN := Color("6b4226")
+
+var color: Color = BROWN:
+    set(v):
+        color = v
+        queue_redraw()
+
+
+func _init() -> void:
+    custom_minimum_size = Vector2(30, 30)
+    size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+    mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _draw() -> void:
+    var k := minf(size.x, size.y) / 30.0
+    draw_set_transform(size / 2.0 - Vector2(15, 15) * k, 0.0, Vector2(k, k))
+    match kind:
+        "coin":
+            var c := Vector2(15, 15)
+            draw_circle(c, 14.0, BROWN)
+            draw_circle(c, 11.5, Color("ffc933"))
+            draw_arc(c, 7.0, 0.0, TAU, 24, Color("e29a12"), 2.0)
+        "star":
+            var c2 := Vector2(15, 15)
+            var pts := PackedVector2Array()
+            for i in range(10):
+                var r := 14.0 if i % 2 == 0 else 6.0
+                var a := -PI / 2.0 + i * PI / 5.0
+                pts.append(c2 + Vector2(cos(a), sin(a)) * r)
+            draw_colored_polygon(pts, Color("ffcf3d"))
+            pts.append(pts[0])
+            draw_polyline(pts, BROWN, 2.0)
+        "paw":
+            draw_circle(Vector2(15, 19), 7.0, color)
+            draw_circle(Vector2(6.5, 12), 3.4, color)
+            draw_circle(Vector2(11.5, 7), 3.6, color)
+            draw_circle(Vector2(18.5, 7), 3.6, color)
+            draw_circle(Vector2(23.5, 12), 3.4, color)
+        "speaker":
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(3, 11), Vector2(9, 11), Vector2(16, 5),
+                Vector2(16, 25), Vector2(9, 19), Vector2(3, 19)]), BROWN)
+            draw_arc(Vector2(16, 15), 6.0, -0.9, 0.9, 12, BROWN, 2.5)
+            draw_arc(Vector2(16, 15), 10.0, -0.9, 0.9, 12, BROWN, 2.5)
+        "screen":
+            draw_rect(Rect2(3, 5, 24, 16), BROWN, false, 3.0)
+            draw_line(Vector2(15, 21), Vector2(15, 26), BROWN, 3.0)
+            draw_line(Vector2(9, 26), Vector2(21, 26), BROWN, 3.0)
+        "heart":
+            var pink := Color("f26b83")
+            draw_circle(Vector2(10, 11), 6.5, pink)
+            draw_circle(Vector2(20, 11), 6.5, pink)
+            draw_colored_polygon(PackedVector2Array([
+                Vector2(4, 14), Vector2(26, 14), Vector2(15, 26)]), pink)
+        "person":
+            draw_circle(Vector2(15, 9.5), 6.2, color)
+            var body := PackedVector2Array()
+            for i in range(17):
+                var a := PI + PI * float(i) / 16.0
+                body.append(Vector2(15.0 + cos(a) * 11.5, 27.0 + sin(a) * 11.0))
+            draw_colored_polygon(body, color)
+        "pause":
+            draw_rect(Rect2(7, 6, 6, 18), color)
+            draw_rect(Rect2(17, 6, 6, 18), color)
+        "check":
+            var pts3 := PackedVector2Array([Vector2(5, 16), Vector2(12, 23), Vector2(25, 7)])
+            draw_polyline(pts3, Color(0.22, 0.45, 0.14), 8.0)
+            draw_polyline(pts3, color, 5.0)
+        "refresh":
+            var rc := Vector2(15, 15)
+            draw_arc(rc, 9.0, -2.6, 0.9, 20, Color(0.76, 0.33, 0.45), 6.0)
+            draw_arc(rc, 9.0, 0.5, 4.0, 20, Color(0.76, 0.33, 0.45), 6.0)
+            draw_arc(rc, 9.0, -2.6, 0.9, 20, color, 3.5)
+            draw_arc(rc, 9.0, 0.5, 4.0, 20, color, 3.5)
+            draw_colored_polygon(PackedVector2Array([Vector2(21, 2), Vector2(27, 11), Vector2(17, 11)]), color)
+            draw_colored_polygon(PackedVector2Array([Vector2(9, 28), Vector2(3, 19), Vector2(13, 19)]), color)
+        "warn":
+            draw_circle(Vector2(15, 15), 14.0, BROWN)
+            draw_circle(Vector2(15, 15), 11.5, Color("fff4df"))
+            draw_rect(Rect2(13.3, 7.0, 3.4, 10.0), BROWN)
+            draw_circle(Vector2(15, 21.5), 2.1, BROWN)
