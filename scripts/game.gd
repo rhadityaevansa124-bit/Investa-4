@@ -73,6 +73,7 @@ var progress_label: Label
 var coin_chip: PanelContainer
 var star_chip: PanelContainer
 var plates_root: Control
+var static_tray: TextureRect
 var shelf_panel: Control
 var shelf_row: HBoxContainer
 var serve_btn: TextureButton
@@ -268,6 +269,9 @@ func _build_ui() -> void:
     bubble_root.add_child(feedback)
 
     # --- Piring / nampan ---
+    # nampan kosong yang selalu terlihat (seperti di gambar referensi); piring/nampan soal ditaruh di atasnya
+    static_tray = _tex_rect(ART + "tray.png", TRAY_RECT.position, TRAY_RECT.size)
+    add_child(static_tray)
     plates_root = Control.new()
     plates_root.position = PLATES_POS
     plates_root.size = PLATES_SIZE
@@ -280,6 +284,7 @@ func _build_ui() -> void:
     shelf_panel.custom_minimum_size = SHELF_RECT.size
     shelf_panel.size = SHELF_RECT.size
     shelf_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    shelf_panel.modulate.a = 0.0          # rak baru muncul bersama pesanan
     add_child(shelf_panel)
     shelf_panel.add_child(_tex_rect(ART + "shelf.png", Vector2.ZERO, SHELF_RECT.size))
     shelf_row = HBoxContainer.new()
@@ -301,6 +306,9 @@ func _build_ui() -> void:
     add_child(reset_btn)
 
     # --- Chip atas (bingkai + ikon ada di latar, teks diisi game) ---
+    add_child(_tex_rect(ART + "chip_coin.png", Vector2(29.3, 14.3), Vector2(184.1, 57.9)))
+    add_child(_tex_rect(ART + "chip_star.png", Vector2(223.2, 14.3), Vector2(187.9, 57.9)))
+    add_child(_tex_rect(ART + "chip_person.png", Vector2(931.3, 14.3), Vector2(186.4, 57.1)))
     coin_chip = _make_chip(Rect2(30, 15, 182, 56), 96.0, "%d Koin" % GameState.coins)
     add_child(coin_chip)
     star_chip = _make_chip(Rect2(224, 15, 186, 56), 284.0, "%d Reputasi" % GameState.stars)
@@ -396,6 +404,7 @@ func _next_customer() -> void:
     await _cat_walk_to(CAT_HOME.x, 1.1)
     if leaving:
         return
+    Audio.meow("soft")
     await _cat_squash()
     if leaving:
         return
@@ -449,6 +458,7 @@ func _leave_scene() -> void:
     await t.finished
     bubble_root.visible = false
     patience_root.visible = false
+    static_tray.visible = true
     await _cat_walk_to(CAT_OFFSCREEN_X, 0.9)
 
 
@@ -532,6 +542,7 @@ func _on_timeout() -> void:
     locked = true
     mood_token += 1
     _set_cat(false)
+    Audio.meow("sad")
     _set_feedback("Kucing pergi dengan kesal...", BAD_COLOR)
     done += 1
     _shake(cat_rect, CAT_HOME.x, 14.0)
@@ -618,6 +629,7 @@ func _clear_plates() -> void:
 func _build_plates() -> void:
     _clear_plates()
     var n: int = q["plates"]
+    static_tray.visible = (n == 1)
     var gap := 12.0
     var pw: float
     var ph: float
@@ -708,6 +720,7 @@ func _plate_drop(_pos: Vector2, data: Variant, idx: int) -> void:
 func _add_item(idx: int, kind: String, v: int) -> void:
     var items: Array = plates[idx]["items"]
     items.append({"kind": kind, "v": v})
+    Audio.sfx("oven_in", 0.06, -4.0)
     _layout_plate(idx, items.size() - 1)
 
 
@@ -797,6 +810,7 @@ func _on_serve() -> void:
 
 
 func _serve_fail(code: String) -> void:
+    Audio.meow("sad")
     patience = maxf(0.0, patience - WRONG_PENALTY)
     patience_bar.value = patience
     _update_patience_color()
@@ -829,6 +843,7 @@ func _serve_success() -> void:
     _set_cat(true)
     _set_feedback("Purr~ %s. Benar!" % q["solution"], GOOD_COLOR)
     _cat_purr()
+    Audio.meow("happy")
 
     # Kucing memakan kue di piring
     await _eat_items()
@@ -869,6 +884,7 @@ func _eat_items() -> void:
 
 
 func _reward_effects(reward: int) -> void:
+    Audio.sfx("coins", 0.0, -3.0)
     var from := cat_rect.global_position + CAT_SIZE * Vector2(0.5, 0.4)
     var coin_to := coin_chip.global_position + coin_chip.size / 2.0
     var star_to := star_chip.global_position + star_chip.size / 2.0

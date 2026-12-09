@@ -34,5 +34,5 @@ func _ready() -> void:
     var back := Button.new()
     back.text = "KEMBALI"
     UI.style_button(back, UI.ORANGE, 28, 60)
-    back.pressed.connect(func(): GameState.go_to("res://scenes/main_menu.tscn"))
+    back.pressed.connect(func(): GameState.go_to("res://scenes/summary.tscn"))
     col.add_child(back)

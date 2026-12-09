@@ -1,6 +1,6 @@
 extends Control
 ## Ikon kecil yang digambar lewat kode. kind: coin, star, paw, speaker, screen, heart,
-## person, pause, check, refresh, warn. Properti color dipakai ikon satu warna (paw, person, pause, check, refresh).
+## person, pause, check, refresh, warn, sparkle, house, forward, menu, info, star_off. Properti color dipakai ikon satu warna (paw, person, pause, check, refresh).
 ## Digambar di kotak 30x30 lalu diskalakan mengikuti ukuran kontrol.
 
 var kind: String = "coin":
@@ -91,3 +91,46 @@ func _draw() -> void:
             draw_circle(Vector2(15, 15), 11.5, Color("fff4df"))
             draw_rect(Rect2(13.3, 7.0, 3.4, 10.0), BROWN)
             draw_circle(Vector2(15, 21.5), 2.1, BROWN)
+        "sparkle":
+            var sp := PackedVector2Array()
+            for i in range(8):
+                var rr := 14.0 if i % 2 == 0 else 3.6
+                var aa := -PI / 2.0 + float(i) * PI / 4.0
+                sp.append(Vector2(15, 15) + Vector2(cos(aa), sin(aa)) * rr)
+            draw_colored_polygon(sp, Color("ffd84a"))
+            sp.append(sp[0])
+            draw_polyline(sp, Color("f2b01e"), 1.5)
+        "star_off":
+            var c3 := Vector2(15, 15)
+            var pts4 := PackedVector2Array()
+            for i in range(10):
+                var r4 := 14.0 if i % 2 == 0 else 6.2
+                var a4 := -PI / 2.0 + i * PI / 5.0
+                pts4.append(c3 + Vector2(cos(a4), sin(a4)) * r4)
+            draw_colored_polygon(pts4, Color("cfcac2"))
+            pts4.append(pts4[0])
+            draw_polyline(pts4, Color("8f7d6c"), 2.4, true)
+        "house":
+            var ol := Color("7a4a22")
+            draw_rect(Rect2(5, 14, 20, 14), ol)
+            draw_rect(Rect2(7, 15, 16, 11.5), color)
+            var roof := PackedVector2Array([Vector2(0.5, 16.5), Vector2(15, 2.5), Vector2(29.5, 16.5)])
+            draw_colored_polygon(roof, ol)
+            draw_colored_polygon(PackedVector2Array([Vector2(4.2, 15), Vector2(15, 5.2), Vector2(25.8, 15)]), color)
+            draw_rect(Rect2(12, 18, 6, 9), ol)
+        "forward":
+            var ol2 := Color("7a4a22")
+            for ox in [0.0, 12.0]:
+                var tri := PackedVector2Array([Vector2(2 + ox, 4), Vector2(16 + ox, 15), Vector2(2 + ox, 26)])
+                draw_colored_polygon(tri, ol2)
+                draw_colored_polygon(PackedVector2Array([Vector2(4.6 + ox, 8.4), Vector2(12.6 + ox, 15), Vector2(4.6 + ox, 21.6)]), color)
+        "menu":
+            var ol3 := Color("7a4a22")
+            for yy in [5.0, 12.0, 19.0]:
+                draw_rect(Rect2(2.5, yy - 1.5, 25, 8), ol3)
+                draw_rect(Rect2(4, yy, 22, 5), color)
+        "info":
+            draw_circle(Vector2(15, 15), 14.0, Color("a35f2b"))
+            draw_arc(Vector2(15, 15), 11.5, 0.0, TAU, 28, Color("f5d9b5"), 1.6, true)
+            draw_rect(Rect2(13.3, 7.0, 3.4, 10.0), Color.WHITE)
+            draw_circle(Vector2(15, 21.5), 2.1, Color.WHITE)

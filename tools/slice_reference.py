@@ -1,5 +1,5 @@
-"""Memotong aset layar game langsung dari gambar referensi (1703x924).
-Pemakaian: python3 tools/slice_reference.py <gambar_referensi.png>
+"""Memotong aset layar game langsung dari gambar referensi (1703x924) dan memasang latar bersih.
+Pemakaian: python3 tools/slice_reference.py <gambar_referensi.png> <latar_bersih.png>
 Hasil: assets/ui/ref/*.png (bg + sprite berkanal alpha) dan ref_layout.json (posisi dalam koordinat 1280x696)."""
 import sys, json, os
 import numpy as np, cv2
@@ -7,6 +7,7 @@ from scipy import ndimage as ndi
 from PIL import Image
 
 SRC = sys.argv[1]
+BGSRC = sys.argv[2]
 OUT = os.path.join(os.path.dirname(__file__), "..", "assets", "ui", "ref")
 os.makedirs(OUT, exist_ok=True)
 img = cv2.cvtColor(cv2.imread(SRC), cv2.COLOR_BGR2RGB)
@@ -116,7 +117,38 @@ for key, name in names.items():
     layout[name] = [round(x0*K, 1), round(y0*K, 1), round((x1-x0)*K, 1), round((y1-y0)*K, 1)]
     print(name, layout[name])
 
-# --- latar: hapus kucing + sparkle + semua sprite, isi halus (Laplace) + tepi meja disalin dari area bersih
+# --- chip atas (koin, reputasi, pelanggan): pil berbingkai coklat, kotak diukur dari gambar referensi
+def pill_sprite(name, box):
+    bx0, by0, bx1, by1 = box
+    m = rrect(box, (by1-by0)//2)
+    objs[name] = m
+    a = smooth_alpha(m, erode=1)
+    Image.fromarray(np.dstack([clean, a])[by0-2:by1+3, bx0-2:bx1+3], "RGBA").save(os.path.join(OUT, name + ".png"))
+    layout[name] = [round((bx0-2)*K, 1), round((by0-2)*K, 1), round((bx1-bx0+5)*K, 1), round((by1-by0+5)*K, 1)]
+    print(name, layout[name])
+pill_sprite("chip_coin", (41, 21, 281, 93))
+pill_sprite("chip_star", (299, 21, 544, 93))
+pill_sprite("chip_person", (1241, 21, 1484, 92))
+
+# --- alas kotak-kotak di bawah nampan: jajaran genjang dari referensi; bagian yang tertutup nampan/rak
+#     diisi ulang dari pita gingham yang terlihat (dipantulkan bolak-balik)
+poly_mat = np.array([(668, 620), (1290, 620), (1334, 725), (1336, 771), (607, 771)], np.int32)
+mmask = np.zeros((H, W), np.uint8); cv2.fillPoly(mmask, [poly_mat], 1)
+matimg = clean.copy()
+colmean = clean[753:763, :, :].astype(np.float32).mean(axis=0)        # warna rata-rata pita gingham per kolom
+for y in range(620, 772):
+    for x in range(600, 1340):
+        if not mmask[y, x]: continue
+        if y >= 748 and x < 850: continue                       # piksel asli yang terlihat
+        xs_ = x if x < 850 else 610 + ((x-610) % 240)
+        matimg[y, x] = colmean[min(xs_, 849)]
+ma = smooth_alpha(mmask.astype(bool), erode=1)
+Image.fromarray(np.dstack([matimg, ma])[620:773, 600:1340], "RGBA").save(os.path.join(OUT, "mat.png"))
+layout["mat"] = [round(600*K, 1), round(620*K, 1), round(740*K, 1), round(153*K, 1)]
+print("mat", layout["mat"])
+
+# --- latar: dinding dari latar bersih (pengguna) + meja kasir dari referensi.
+#     Area meja yang ditempati sprite/kucing diisi halus (Laplace) + tepi meja disalin dari kolom bersih.
 import scipy.sparse as sp, scipy.sparse.linalg as spl
 rm = np.zeros((H, W), np.uint8)
 for key in names:
@@ -126,7 +158,6 @@ poly = np.array([(185,330),(200,300),(285,285),(300,262),(330,262),(350,290),(43
 cv2.fillPoly(cat, [poly], 1)
 cat[258:352, 508:596] = 1
 rm |= cv2.dilate(cat, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (27, 27)))
-Image.fromarray(rm*255).save("/tmp/removal_mask.png")
 
 def laplace_fill(im, mask, f=4):
     h, w = H//f, W//f
@@ -148,15 +179,30 @@ def laplace_fill(im, mask, f=4):
     for c in range(3): out[ys, xs, c] = spl.spsolve(A, B[:, c])
     return cv2.resize(np.clip(out, 0, 255).astype(np.uint8), (W, H), interpolation=cv2.INTER_CUBIC)
 
-inp = laplace_fill(clean, rm)
-strip = clean[:, 597:606].astype(np.float32).mean(axis=1)           # satu kolom bersih: tepi meja + kayu
+bgc = cv2.resize(np.array(Image.open(BGSRC).convert("RGB")), (W, H), interpolation=cv2.INTER_CUBIC).astype(np.float32)
+# kayu meja dari latar bersih (dipetakan ke area meja referensi), warna disamakan dengan kayu referensi
 yy = np.arange(H, dtype=np.float32)
-wy = np.clip((yy-488)/14.0, 0, 1) * np.clip((702-yy)/14.0, 0, 1)
+ysrc = np.clip(690.0 + (yy-596.0)*0.54, 660, 872).astype(np.float32)
+xs_ = np.arange(W, dtype=np.float32)
+xs_ = np.where(xs_ < 160, 160 + (160-xs_), xs_); xs_ = np.where(xs_ > 1540, 1540 - (xs_-1540), xs_)   # hindari tanaman di tepi
+mapx = np.tile(np.abs(xs_), (H, 1)); mapy = np.tile(ysrc[:, None], (1, W))
+wood = cv2.remap(bgc, mapx, mapy, cv2.INTER_LINEAR)
+ok = (cv2.dilate(rm, np.ones((41, 41), np.uint8)) == 0)
+ok[:600] = False; ok[870:] = False; ok[:, :110] = False; ok[:, 1610:] = False
+gain = clean[ok].astype(np.float32).mean(axis=0) / np.maximum(wood[ok].mean(axis=0), 1.0)
+wood = np.clip(wood*gain, 0, 255)                                   # samakan warna kayu dengan referensi
+strip = clean[:, 597:606].astype(np.float32).mean(axis=1)                # tepi atas meja dari kolom bersih
 stripimg = np.repeat(strip[:, None, :], W, axis=1)
-fill = inp.astype(np.float32)*(1-wy[:, None, None]) + stripimg*wy[:, None, None]
-soft = cv2.GaussianBlur(rm.astype(np.float32), (0, 0), 2.5)[..., None]
-bg = np.clip(fill*soft + clean.astype(np.float32)*(1-soft), 0, 255).astype(np.uint8)
-Image.fromarray(bg).resize((1920, 1044), Image.LANCZOS).save(os.path.join(OUT, "bg.png"))
+ws = (np.clip((yy-488)/14.0, 0, 1) * np.clip((614-yy)/14.0, 0, 1))[:, None, None]   # 1 di pita tepi meja, 0 di bawahnya
+fill = stripimg*ws + wood*(1-ws)
+soft = cv2.GaussianBlur(rm.astype(np.float32), (0, 0), 2.0)[..., None]
+refbg = np.clip(fill*soft + clean.astype(np.float32)*(1-soft), 0, 255)
+
+SEAM = 538                                   # tepi atas meja pada referensi ~ y=540
+wseam = np.clip((yy-(SEAM-6))/12.0, 0, 1)[:, None, None]   # 0 = latar bersih, 1 = referensi
+final = np.clip(bgc*(1-wseam) + refbg*wseam, 0, 255).astype(np.uint8)
+Image.fromarray(final).save(os.path.join(OUT, "bg.png"))
+Image.fromarray(final).crop((0, 542, W, H)).save(os.path.join(OUT, "counter_front.png"))
 json.dump(layout, open(os.path.join(OUT, "ref_layout.json"), "w"), indent=1)
 
 # --- varian tombol (hover / ditekan / nonaktif) + bagian depan meja kasir
@@ -176,5 +222,3 @@ for n in ("btn_serve", "btn_reset", "btn_quit"):
     pth = os.path.join(OUT, n + ".png")
     for kind in ("hover", "press", "off"):
         variant(pth, kind).save(os.path.join(OUT, "%s_%s.png" % (n, kind)))
-bgfull = Image.open(os.path.join(OUT, "bg.png"))
-bgfull.crop((0, int(408*1.5), 1920, 1044)).save(os.path.join(OUT, "counter_front.png"))
