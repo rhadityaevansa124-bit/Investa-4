@@ -7,6 +7,7 @@ extends Control
 const UI := preload("res://scripts/ui_style.gd")
 const CafePopup := preload("res://scripts/cafe_popup.gd")
 const StatIcon := preload("res://scripts/stat_icon.gd")
+const Tutorial := preload("res://scripts/tutorial.gd")
 
 const IMG_SIZE := Vector2(1701, 925)
 
@@ -113,6 +114,12 @@ func _open_settings() -> void:
         _build_settings(p.content)
 
 
+func _open_tutorial() -> void:
+    var p = _show_popup("Cara Bermain", UI.ORANGE, "res://assets/cats/cat_orange_happy.png", 760.0)
+    if p != null:
+        Tutorial.fill(p.content)
+
+
 func _open_credits() -> void:
     var p = _show_popup("Credits", UI.PINK, "res://assets/cats/cat_calico_happy.png", 620.0)
     if p != null:
@@ -129,7 +136,7 @@ func _make_icon(kind: String, px: float = 40.0) -> Control:
 ## Baris pengaturan: kartu putih dengan ikon di kiri. Mengembalikan [kartu, isi_hbox].
 func _row_panel(icon_kind: String) -> Array:
     var card := PanelContainer.new()
-    card.add_theme_stylebox_override("panel", UI.box(Color("fffaf0"), UI.BROWN, 24, 3, 14))
+    card.add_theme_stylebox_override("panel", UI.box(Color("fffaf0"), UI.BROWN, 24, 3, 8))
     var hb := HBoxContainer.new()
     hb.add_theme_constant_override("separation", 14)
     card.add_child(hb)
@@ -164,6 +171,17 @@ func _left_label(text: String, size: int) -> Label:
 
 
 func _build_settings(col: VBoxContainer) -> void:
+    # baris pengaturan dibungkus ScrollContainer supaya muat di layar kecil
+    var scroll := ScrollContainer.new()
+    scroll.custom_minimum_size = Vector2(560, 372)
+    scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    col.add_child(scroll)
+    var inner := VBoxContainer.new()
+    inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    inner.add_theme_constant_override("separation", 8)
+    scroll.add_child(inner)
+    col = inner
+
     # --- Volume ---
     var r1 := _row_panel("speaker")
     var mid := VBoxContainer.new()
@@ -208,13 +226,57 @@ func _build_settings(col: VBoxContainer) -> void:
     r2[1].add_child(tgl)
     col.add_child(r2[0])
 
+    # --- Mode Santai ---
+    var r4 := _row_panel("paw")
+    var mid4 := VBoxContainer.new()
+    mid4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    mid4.add_theme_constant_override("separation", 0)
+    mid4.add_child(_left_label("Mode Santai", 24))
+    var sub4 := _left_label("Tanpa batas waktu, koin 30% lebih sedikit", 16)
+    sub4.modulate = Color(1, 1, 1, 0.75)
+    mid4.add_child(sub4)
+    r4[1].add_child(mid4)
+    var tgl4 := Button.new()
+    tgl4.toggle_mode = true
+    UI.style_button(tgl4, UI.SAND, 22, 48)
+    tgl4.add_theme_stylebox_override("pressed", UI.box(UI.GREEN, UI.BROWN, 22, 4, 10))
+    tgl4.add_theme_stylebox_override("hover_pressed", UI.box(UI.GREEN.lightened(0.15), UI.BROWN, 22, 4, 10))
+    tgl4.custom_minimum_size.x = 120
+    tgl4.button_pressed = GameState.relax_mode
+    tgl4.text = "AKTIF" if GameState.relax_mode else "MATI"
+    tgl4.toggled.connect(func(on: bool):
+        tgl4.text = "AKTIF" if on else "MATI"
+        GameState.set_relax(on)
+    )
+    r4[1].add_child(tgl4)
+    col.add_child(r4[0])
+
+    # --- Cara Bermain ---
+    var r5 := _row_panel("speaker")
+    var name5 := _left_label("Cara Bermain", 24)
+    name5.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    name5.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+    r5[1].add_child(name5)
+    var how := Button.new()
+    how.text = "LIHAT"
+    UI.style_button(how, UI.ORANGE, 22, 48)
+    how.custom_minimum_size.x = 120
+    how.pressed.connect(func():
+        var cur = _popup
+        if cur != null:
+            cur.closed.connect(_open_tutorial, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+            cur.close()
+    )
+    r5[1].add_child(how)
+    col.add_child(r5[0])
+
     # --- Reset data ---
     var r3 := _row_panel("heart")
     var mid3 := VBoxContainer.new()
     mid3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     mid3.add_theme_constant_override("separation", 0)
     mid3.add_child(_left_label("Data Permainan", 24))
-    var sub := _left_label("Koin & bintang kembali ke awal", 16)
+    var sub := _left_label("Koin, resep, dekorasi & bintang kembali ke awal", 16)
     sub.modulate = Color(1, 1, 1, 0.75)
     mid3.add_child(sub)
     r3[1].add_child(mid3)

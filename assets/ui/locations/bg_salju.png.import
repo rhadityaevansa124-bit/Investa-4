@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://3owfmiig6xmp"
-path="res://.godot/imported/index.png-708784d2501a45ad782bec15bf0e0a9b.ctex"
+uid="uid://cy0ethh8wke73"
+path="res://.godot/imported/bg_salju.png-8ea6c1badc401f86fc13324c59f22631.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://investa/index.png"
-dest_files=["res://.godot/imported/index.png-708784d2501a45ad782bec15bf0e0a9b.ctex"]
+source_file="res://assets/ui/locations/bg_salju.png"
+dest_files=["res://.godot/imported/bg_salju.png-8ea6c1badc401f86fc13324c59f22631.ctex"]
 
 [params]
 

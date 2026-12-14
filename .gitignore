@@ -1,2 +1,8 @@
 .godot/
 *.translation
+
+# Hasil export web (+-38 MB) - jangan di-commit. Bagikan lewat GitHub Pages / Releases.
+investa/
+export/
+*.wasm
+*.pck

@@ -7,10 +7,16 @@ extends Control
 
 const UI := preload("res://scripts/ui_style.gd")
 const StatIcon := preload("res://scripts/stat_icon.gd")
+const ShopData := preload("res://scripts/shop_data.gd")
+const IngredientIcon := preload("res://scripts/ingredient_icon.gd")
+const LayerIcon := preload("res://scripts/layer_icon.gd")
+const QuestionGenerator := preload("res://scripts/question_generator.gd")
+const CafePopup := preload("res://scripts/cafe_popup.gd")
+const Tutorial := preload("res://scripts/tutorial.gd")
+const Explain := preload("res://scripts/explain.gd")
+const EXPLAIN_AFTER_MISTAKES := 3   # tampilkan "Begini Caranya!" setelah salah sajikan sebanyak ini
 
 const CAT_KINDS := ["orange", "white", "calico"]
-const FOODS := ["fish", "macaron", "cupcake"]
-const FOOD_NAME := {"fish": "biskuit ikan", "macaron": "macaron", "cupcake": "cupcake"}
 const SHELF_LABEL := {
     "fish": "Biskuit ikan", "macaron": "Macaron", "cupcake": "Cupcake",
     "slice2": "1/2 kue", "slice3": "1/3 kue", "slice4": "1/4 kue",
@@ -19,6 +25,11 @@ const ITEM_VARIANTS := {"fish": 4, "macaron": 8, "cupcake": 6}
 
 const WRONG_PENALTY := 15.0
 const HINT_TEXT := "Seret bahan dari rak ke piring, lalu tekan Sajikan!"
+const HINT_RECIPE := "Tumpuk dari BAWAH ke ATAS sesuai urutan resep, lalu Sajikan!"
+const VIP_CHANCE := 0.15
+const VIP_TINT := Color(1.0, 0.82, 0.38)
+const RELAX_COIN_MULT := 0.7
+const MISTAKE_COIN_COST := 3
 const HINT_COLOR := Color("8a6a4d")
 const BAD_COLOR := Color("b5481f")
 const GOOD_COLOR := Color("3f8f4a")
@@ -50,6 +61,13 @@ var cat_kind: String = "orange"
 var q: Dictionary = {}
 var plates: Array = []          # tiap elemen: {node, root, items, size, cap}
 var mood_token: int = 0
+var explained: bool = false     # penjelasan sudah ditunjukkan untuk pelanggan ini
+var mistakes: int = 0           # salah sajikan pada pelanggan ini
+var combo: int = 0              # pesanan benar berturut-turut di percobaan pertama
+var perfect: int = 0            # total benar di percobaan pertama pada shift ini
+var is_vip: bool = false
+var vip_label: Label
+var combo_label: Label
 var angry_shown: bool = false
 var leaving: bool = false
 var shakes: Dictionary = {}
@@ -79,6 +97,7 @@ var shelf_row: HBoxContainer
 var serve_btn: TextureButton
 var reset_btn: TextureButton
 var fx: Control
+var pause_layer: Control
 
 
 ## Irisan kue (pecahan) yang digambar lewat kode: 1/2, 1/3, 1/4 lingkaran.
@@ -127,9 +146,19 @@ class SliceIcon extends Control:
         draw_polyline(outline, brown, 3.0)
 
 
+## Latar panel jeda; tetap aktif saat permainan berhenti sehingga Esc bisa melanjutkan.
+class PauseLayer extends ColorRect:
+    var on_escape: Callable
+
+    func _unhandled_input(event: InputEvent) -> void:
+        if event.is_action_pressed("ui_cancel"):
+            get_viewport().set_input_as_handled()
+            on_escape.call()
+
+
 func _ready() -> void:
     randomize()
-    var bg := _tex_rect(ART + "bg.png", Vector2.ZERO, Vector2(1280, 696))
+    var bg := _tex_rect(str(GameState.location_info()["bg"]), Vector2.ZERO, Vector2(1280, 696))
     add_child(bg)
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     _build_ui()
@@ -230,7 +259,7 @@ func _build_ui() -> void:
     patience_root.visible = false
     add_child(patience_root)
     patience_root.add_child(_tex_rect(ART + "patience_bubble.png", Vector2.ZERO, PATIENCE_RECT.size))
-    var plabel := UI.fancy_label("Kesabaran", 17, TEXT_DARK)
+    var plabel := UI.fancy_label("Santai" if GameState.relax_mode else "Kesabaran", 17, TEXT_DARK)
     _place(plabel, Vector2(10, 6), Vector2(PATIENCE_RECT.size.x - 20.0, 28))
     patience_root.add_child(plabel)
     patience_bar = ProgressBar.new()
@@ -319,11 +348,36 @@ func _build_ui() -> void:
 
     # --- Tombol Berhenti ---
     var quit := _make_tex_button("btn_quit", QUIT_RECT)
-    quit.pressed.connect(_on_quit)
+    quit.pressed.connect(_open_pause.bind(true))
     add_child(quit)
     var qlabel := UI.fancy_label("Berhenti", 18, Color.WHITE, false, Color("c24a68"), 4)
     _place(qlabel, Vector2(46, 2), Vector2(QUIT_RECT.size.x - 56.0, QUIT_RECT.size.y - 6.0))
     quit.add_child(qlabel)
+
+    var pause_btn := Button.new()
+    pause_btn.text = "Jeda"
+    UI.style_button(pause_btn, UI.ORANGE, 18, 48)
+    pause_btn.position = Vector2(QUIT_RECT.position.x + 6.0, QUIT_RECT.end.y + 6.0)
+    pause_btn.size = Vector2(QUIT_RECT.size.x - 12.0, 48)
+    pause_btn.focus_mode = Control.FOCUS_NONE
+    pause_btn.pressed.connect(_open_pause.bind(false))
+    add_child(pause_btn)
+
+    # --- Label VIP (di atas kucing) dan KOMBO ---
+    vip_label = UI.fancy_label("VIP", 24, Color("fff1a8"), false, UI.BROWN, 8)
+    vip_label.position = Vector2(120, 88)
+    vip_label.size = Vector2(300, 36)
+    vip_label.pivot_offset = Vector2(150, 18)
+    vip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    vip_label.visible = false
+    add_child(vip_label)
+    combo_label = UI.fancy_label("KOMBO", 34, Color("ffd23f"), false, UI.BROWN, 10)
+    combo_label.position = Vector2(60, 395)
+    combo_label.size = Vector2(380, 50)
+    combo_label.pivot_offset = Vector2(190, 25)
+    combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    combo_label.visible = false
+    add_child(combo_label)
 
     # --- Lapisan efek (koin terbang, banner, dll) ---
     fx = Control.new()
@@ -339,10 +393,38 @@ func _build_ui() -> void:
 func _run_intro() -> void:
     var info: Dictionary = GameState.SHIFTS[GameState.current_shift]
     progress_label.text = "Pelanggan 0/%d" % GameState.shift_target
-    await _show_banner("%s dimulai!" % info["name"], "Target: %d kucing" % int(info["target"]))
+    if not GameState.tutorial_seen:
+        await _show_tutorial()
+        if leaving:
+            return
+    var sub := "%s  •  Target: %d kucing" % [GameState.location_info()["name"], GameState.shift_target]
+    if GameState.patience_speed() > 1.0:
+        sub += "  •  Kucing makin tidak sabar!"
+    await _show_banner("%s dimulai!" % info["name"], sub)
     if leaving:
         return
     _next_customer()
+
+
+## Panel "Cara Bermain" - tampil otomatis satu kali pada shift pertama.
+func _show_tutorial() -> void:
+    var p := CafePopup.new()
+    add_child(p)
+    p.setup("Cara Bermain", UI.ORANGE, "res://assets/cats/cat_orange_happy.png", 760.0)
+    Tutorial.fill(p.content)
+    await p.closed
+    GameState.tutorial_seen = true
+    GameState.save_game()
+
+
+## Panel penjelasan bergambar (lihat scripts/explain.gd). Menunggu sampai pemain menekan OK.
+func _show_explanation(title: String) -> void:
+    explained = true
+    var p := CafePopup.new()
+    add_child(p)
+    p.setup(title, UI.GREEN, "res://assets/cats/cat_orange_happy.png", 720.0)
+    Explain.fill(p.content, q, _make_item_node, ITEM_VARIANTS)
+    await p.closed
 
 
 func _show_banner(title: String, sub: String) -> void:
@@ -392,8 +474,16 @@ func _next_customer() -> void:
     _fill_shelf([])
     bubble_root.visible = false
     patience_root.visible = false
-    q = _make_question(GameState.current_shift)
+    mistakes = 0
+    explained = false
+    is_vip = done >= 1 and randf() < VIP_CHANCE
+    q = QuestionGenerator.make(GameState.current_shift, GameState.levels(), GameState.owned_recipes, is_vip)
     patience_drain = 100.0 / clampf(22.0 + 2.2 * float(q["work"]), 28.0, 75.0)
+    patience_drain *= GameState.patience_mult() * (1.25 if is_vip else 1.0) * GameState.patience_speed()
+    if GameState.relax_mode:
+        patience_drain = 0.0
+    cat_rect.modulate = VIP_TINT if is_vip else Color.WHITE
+    vip_label.visible = false
     _set_cat(true)
 
     # 1) Kucing berjalan masuk menuju meja kasir
@@ -411,6 +501,8 @@ func _next_customer() -> void:
 
     # 2) Gelembung pesanan + patience meter muncul
     _setup_order()
+    if is_vip:
+        _show_vip_tag()
     await _show_order()
     if leaving:
         return
@@ -420,7 +512,8 @@ func _next_customer() -> void:
 func _setup_order() -> void:
     question_label.text = q["text"]
     question_label.visible_ratio = 0.0
-    _set_feedback(HINT_TEXT, HINT_COLOR)
+    question_label.add_theme_font_size_override("font_size", 21 if q["mode"] == "recipe" else 26)
+    _set_feedback(HINT_RECIPE if q["mode"] == "recipe" else HINT_TEXT, HINT_COLOR)
     _build_plates()
     _fill_shelf(q["shelf"])
 
@@ -544,9 +637,15 @@ func _on_timeout() -> void:
     _set_cat(false)
     Audio.meow("sad")
     _set_feedback("Kucing pergi dengan kesal...", BAD_COLOR)
+    GameState.record_result(str(q["topic"]), false)
+    combo = 0
     done += 1
     _shake(cat_rect, CAT_HOME.x, 14.0)
     await _wait(1.0)
+    if leaving:
+        return
+    # Tunjukkan cara yang benar sebelum kucing berikutnya datang, supaya anak tetap belajar.
+    await _show_explanation("Begini Caranya!")
     if leaving:
         return
     await _leave_scene()
@@ -572,6 +671,8 @@ func _make_item_node(kind: String, variant: int, s: float) -> Control:
     var node: Control
     if kind.begins_with("slice"):
         node = SliceIcon.new(int(kind.substr(5)))
+    elif ShopData.is_ingredient(kind):
+        node = IngredientIcon.new(kind)
     else:
         var tr := TextureRect.new()
         tr.texture = load("res://assets/food/%s_%d.png" % [kind, variant])
@@ -584,12 +685,20 @@ func _make_item_node(kind: String, variant: int, s: float) -> Control:
     return node
 
 
+func _shelf_label(kind: String) -> String:
+    if SHELF_LABEL.has(kind):
+        return SHELF_LABEL[kind]
+    return ShopData.ingredient_label(kind)
+
+
 func _fill_shelf(kinds: Array) -> void:
     for c in shelf_row.get_children():
         shelf_row.remove_child(c)
         c.queue_free()
     if kinds.is_empty():
         return
+    var crowded := kinds.size() > 4   # rak resep padat -> dirapatkan supaya muat
+    shelf_row.add_theme_constant_override("separation", 12 if crowded else 44)
     for k in kinds:
         var kind: String = k
         var slot := VBoxContainer.new()
@@ -603,7 +712,7 @@ func _fill_shelf(kinds: Array) -> void:
         icon.mouse_entered.connect(func(): icon.create_tween().tween_property(icon, "scale", Vector2(1.15, 1.15), 0.1))
         icon.mouse_exited.connect(func(): icon.create_tween().tween_property(icon, "scale", Vector2.ONE, 0.1))
         slot.add_child(icon)
-        slot.add_child(UI.fancy_label(SHELF_LABEL[kind], 19, TEXT_DARK))
+        slot.add_child(UI.fancy_label(_shelf_label(kind), 14 if crowded else 19, TEXT_DARK))
 
 
 func _shelf_drag(_pos: Vector2, kind: String) -> Variant:
@@ -644,6 +753,9 @@ func _build_plates() -> void:
         if q["mode"] == "total":
             s = 33.0
             cap = 24
+        elif q["mode"] == "recipe":
+            s = 44.0
+            cap = 10
         else:
             s = 58.0
             cap = 6
@@ -732,12 +844,39 @@ func _remove_item(idx: int, item_i: int) -> void:
     _layout_plate(idx)
 
 
+## Mode resep: bahan ditumpuk vertikal dari bawah ke atas (tampak samping), seperti burger simulator.
+func _layout_stack(i: int, pop_idx: int) -> void:
+    var p: Dictionary = plates[i]
+    var root: Control = p["root"]
+    var items: Array = p["items"]
+    var y := root.size.y + 6.0
+    for k in range(items.size()):
+        var node := LayerIcon.new(str(items[k]["kind"]))
+        y -= node.size.y
+        node.position = Vector2((root.size.x - node.size.x) / 2.0, y)
+        y += node.size.y * 0.22      # lapisan berikutnya sedikit menimpa lapisan ini
+        node.mouse_filter = Control.MOUSE_FILTER_PASS
+        node.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+        node.gui_input.connect(_on_plate_item_input.bind(i, k))
+        root.add_child(node)
+        if k == pop_idx:
+            var final_y := node.position.y
+            node.position.y = final_y - 70.0
+            node.modulate.a = 0.0
+            var t := node.create_tween().set_parallel(true)
+            t.tween_property(node, "position:y", final_y, 0.32).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+            t.tween_property(node, "modulate:a", 1.0, 0.1)
+
+
 func _layout_plate(i: int, pop_idx: int = -1) -> void:
     var p: Dictionary = plates[i]
     var root: Control = p["root"]
     for c in root.get_children():
         root.remove_child(c)
         c.queue_free()
+    if q["mode"] == "recipe":
+        _layout_stack(i, pop_idx)
+        return
     var items: Array = p["items"]
     var s: float = p["size"]
     var slots: Array = _slots(items.size(), root.size, s)
@@ -782,6 +921,8 @@ func _check_plates() -> String:
         total += items.size()
     if total == 0:
         return "empty"
+    if q["mode"] == "recipe":
+        return "" if _recipe_mismatch() == -2 else "order"
     var want: String = q["kind"]
     for p in plates:
         var items: Array = p["items"]
@@ -794,6 +935,57 @@ func _check_plates() -> String:
         if items.size() != target:
             return "count"
     return ""
+
+
+## Bandingkan susunan dengan urutan resep: -2 = persis, -1 = urutan benar tapi jumlah kurang/lebih,
+## >= 0 = indeks langkah pertama yang salah.
+func _recipe_mismatch() -> int:
+    var seq: Array = q["sequence"]
+    var items: Array = plates[0]["items"]
+    for i in range(mini(seq.size(), items.size())):
+        if str(items[i]["kind"]) != str(seq[i]):
+            return i
+    if items.size() != seq.size():
+        return -1
+    return -2
+
+
+func _recipe_hint() -> String:
+    var seq: Array = q["sequence"]
+    var items: Array = plates[0]["items"]
+    var bad := _recipe_mismatch()
+    if bad >= 0:
+        return "Hmph! Lapisan ke-%d belum benar. Cek lagi urutan resepnya!" % (bad + 1)
+    if items.size() < seq.size():
+        return "Hmph! Baru %d dari %d bahan. Resepnya belum lengkap!" % [items.size(), seq.size()]
+    return "Hmph! Bahannya kelebihan. Resepnya butuh %d bahan." % seq.size()
+
+
+## Petunjuk salah yang spesifik. Kesalahan pertama: arah saja (kurang / lebih).
+## Kesalahan kedua dst: selisih persisnya, supaya anak belajar menghitung, bukan menebak.
+func _count_hint() -> String:
+    var target: int = q["target"]
+    var exact := mistakes >= 2
+    if q["mode"] == "groups" or q["mode"] == "share":
+        var counts: Array = []
+        for p in plates:
+            counts.append((p["items"] as Array).size())
+        if q["mode"] == "share":
+            var first: int = counts[0]
+            for i in range(counts.size()):
+                if counts[i] != first:
+                    return "Hmph! Belum dibagi rata. Piring ke-1 isi %d, piring ke-%d isi %d." % [first, i + 1, counts[i]]
+            return "Hmph! Sudah rata, tapi jumlahnya belum pas. Bagi %d bahan untuk %d kucing!" % [int(q["work"]), plates.size()]
+        for i in range(counts.size()):
+            if counts[i] != target:
+                if exact:
+                    return "Hmph! Piring ke-%d isinya %d, harusnya %d." % [i + 1, counts[i], target]
+                return "Hmph! Ada piring yang jumlahnya belum pas. Cek tiap piring!"
+    var n: int = (plates[0]["items"] as Array).size()
+    var diff := absi(n - target)
+    if n < target:
+        return ("Hmph! Masih kurang %d lagi." % diff) if exact else "Hmph! Masih kurang dari yang kupesan."
+    return ("Hmph! Kelebihan %d." % diff) if exact else "Hmph! Terlalu banyak! Hitung lagi ya."
 
 
 func _on_serve() -> void:
@@ -811,16 +1003,27 @@ func _on_serve() -> void:
 
 func _serve_fail(code: String) -> void:
     Audio.meow("sad")
-    patience = maxf(0.0, patience - WRONG_PENALTY)
+    mistakes += 1
+    combo = 0
+    if not GameState.relax_mode:
+        patience = maxf(0.0, patience - WRONG_PENALTY)
     patience_bar.value = patience
     _update_patience_color()
     _set_cat(false)
-    var msg := "Jumlahnya belum pas. Hitung lagi ya!"
-    if code == "kind":
+    var msg := _count_hint()
+    if q["mode"] == "recipe":
+        msg = _recipe_hint()
+    elif code == "kind":
         msg = "Hmph! Bahan atau ukurannya salah. Baca pesanannya lagi!"
-    elif q["mode"] == "share":
-        msg = "Hmph! Belum dibagi rata. Cek tiap piring!"
     _set_feedback(msg, BAD_COLOR)
+    if mistakes >= EXPLAIN_AFTER_MISTAKES and not explained:
+        # Kesabaran berhenti selama penjelasan dibuka; setelah ditutup, pemain memperbaiki piringnya sendiri.
+        locked = true
+        await _show_explanation("Yuk, Kita Hitung Bersama!")
+        if leaving:
+            return
+        locked = false
+        _set_feedback("Sekarang coba lagi, kamu pasti bisa!", TEXT_DARK)
     _shake(cat_rect, CAT_HOME.x, 12.0)
     _shake(bubble_root, 0.0, 8.0)
     var flash := create_tween()
@@ -836,10 +1039,26 @@ func _serve_fail(code: String) -> void:
 func _serve_success() -> void:
     locked = true
     mood_token += 1
-    var reward := 10 + int(patience / 10.0)
-    GameState.add_reward(reward, 1)
+    var first_try := mistakes == 0
+    var base := maxi(5, 10 + int(patience / 10.0) - MISTAKE_COIN_COST * mistakes)
+    var reward := base + int(q.get("bonus", 0)) + GameState.coin_bonus()
+    if first_try:
+        combo += 1
+        perfect += 1
+        reward += mini(combo - 1, 5) * 2      # bonus kombo: +2 koin per kemenangan beruntun (maks +10)
+    else:
+        combo = 0
+    if is_vip:
+        reward *= 2
+    if GameState.relax_mode:
+        reward = maxi(1, int(round(float(reward) * RELAX_COIN_MULT)))
+    var star_gain := 1 + (GameState.rep_bonus() if first_try else 0)
+    GameState.add_reward(reward, star_gain)
+    GameState.record_result(str(q["topic"]), first_try)
     served += 1
     done += 1
+    if combo >= 2:
+        _show_combo(combo)
     _set_cat(true)
     _set_feedback("Purr~ %s. Benar!" % q["solution"], GOOD_COLOR)
     _cat_purr()
@@ -966,11 +1185,68 @@ func _wait(sec: float) -> void:
 func _finish_shift() -> void:
     locked = true
     leaving = true
-    GameState.finish_shift(served)
+    GameState.finish_shift(served, perfect)
     GameState.go_to("res://scenes/summary.tscn")
 
 
+## Panel jeda / konfirmasi berhenti. Seluruh permainan (kesabaran, animasi) berhenti selama panel terbuka.
+func _open_pause(confirm_quit: bool) -> void:
+    if leaving or pause_layer != null:
+        return
+    get_tree().paused = true
+    pause_layer = PauseLayer.new()
+    pause_layer.on_escape = _close_pause
+    pause_layer.color = Color(0.25, 0.12, 0.05, 0.7)
+    pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+    add_child(pause_layer)
+    pause_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var center := CenterContainer.new()
+    pause_layer.add_child(center)
+    center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var panel := PanelContainer.new()
+    panel.add_theme_stylebox_override("panel", UI.box(UI.CREAM, UI.BROWN, 40, 5, 26))
+    center.add_child(panel)
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 14)
+    panel.add_child(col)
+    col.add_child(UI.label("Berhenti main?" if confirm_quit else "Dijeda", 42))
+    if confirm_quit:
+        col.add_child(UI.label("Koin tetap tersimpan, tapi shift ini diulang dari awal.", 20))
+    var resume := Button.new()
+    resume.text = "Lanjut Main"
+    UI.style_button(resume, UI.GREEN, 26, 56)
+    resume.pressed.connect(_close_pause)
+    col.add_child(resume)
+    var out := Button.new()
+    out.text = "Ya, Keluar" if confirm_quit else "Ke Menu Utama"
+    UI.style_button(out, UI.PINK, 22, 50)
+    # dari panel jeda, keluar tetap dikonfirmasi dulu
+    out.pressed.connect(_on_quit if confirm_quit else func():
+        _close_pause()
+        _open_pause(true))
+    col.add_child(out)
+
+
+func _close_pause() -> void:
+    if pause_layer != null:
+        remove_child(pause_layer)
+        pause_layer.queue_free()
+        pause_layer = null
+    get_tree().paused = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if event.is_action_pressed("ui_cancel"):
+        get_viewport().set_input_as_handled()
+        _open_pause(false)
+
+
+func _exit_tree() -> void:
+    get_tree().paused = false
+
+
 func _on_quit() -> void:
+    _close_pause()
     locked = true
     leaving = true
     GameState.save_game()
@@ -978,58 +1254,27 @@ func _on_quit() -> void:
 
 
 # ====================================================================
-#  Pembuat soal
-#  mode: total (satu piring, jumlah total) | groups (n piring, isi sama)
-#        share (bagi rata ke n piring)     | fraction (potongan kue)
+#  Pelanggan VIP & kombo
 # ====================================================================
 
-func _make_question(shift: String) -> Dictionary:
-    var food: String = FOODS.pick_random()
-    var fname: String = FOOD_NAME[food]
-    if shift == "siang":
-        var p := randi_range(2, 5)
-        var k := randi_range(2, 5)
-        return {
-            "text": "Aku mau %d piring, tiap piring isi %d %s. Sajikan ya!" % [p, k, fname],
-            "mode": "groups", "plates": p, "target": k, "kind": food,
-            "shelf": FOODS.duplicate(), "work": p * k,
-            "solution": "%d x %d = %d" % [p, k, p * k],
-        }
-    if shift == "sore":
-        if randi() % 2 == 0:
-            var cats := randi_range(2, 5)
-            var each := randi_range(2, 5)
-            return {
-                "text": "Ada %d %s. Bagi rata untuk %d kucing, satu piring tiap kucing. Sajikan ya!" % [cats * each, fname, cats],
-                "mode": "share", "plates": cats, "target": each, "kind": food,
-                "shelf": FOODS.duplicate(), "work": cats * each,
-                "solution": "%d : %d = %d" % [cats * each, cats, each],
-            }
-        var d: int = [2, 4].pick_random()
-        var num: int = 1
-        if d == 4:
-            num = [1, 3].pick_random()
-        return {
-            "text": "Satu kue dipotong jadi %d bagian sama besar. Aku mau %d/%d kue. Sajikan potongannya!" % [d, num, d],
-            "mode": "fraction", "plates": 1, "target": num, "kind": "slice%d" % d,
-            "shelf": ["slice2", "slice3", "slice4"], "work": num,
-            "solution": "%d potong dari %d = %d/%d kue" % [num, d, num, d],
-        }
-    # Pagi: tambah / kurang 1-20
-    if randi() % 2 == 0:
-        var a := randi_range(1, 19)
-        var b := randi_range(1, 20 - a)
-        return {
-            "text": "Aku pesan %d %s, lalu tambah %d lagi. Sajikan semuanya di piring!" % [a, fname, b],
-            "mode": "total", "plates": 1, "target": a + b, "kind": food,
-            "shelf": FOODS.duplicate(), "work": a + b,
-            "solution": "%d + %d = %d" % [a, b, a + b],
-        }
-    var x := randi_range(2, 20)
-    var y := randi_range(1, x - 1)
-    return {
-        "text": "Ada %d %s, %d sudah dimakan. Sajikan sisanya di piring!" % [x, fname, y],
-        "mode": "total", "plates": 1, "target": x - y, "kind": food,
-        "shelf": FOODS.duplicate(), "work": x - y,
-        "solution": "%d - %d = %d" % [x, y, x - y],
-    }
+func _show_vip_tag() -> void:
+    vip_label.text = "VIP  x2 koin!"
+    vip_label.visible = true
+    vip_label.modulate.a = 0.0
+    vip_label.scale = Vector2(0.4, 0.4)
+    var t := create_tween().set_parallel(true)
+    t.tween_property(vip_label, "modulate:a", 1.0, 0.25)
+    t.tween_property(vip_label, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _show_combo(n: int) -> void:
+    combo_label.text = "KOMBO x%d!" % n
+    combo_label.visible = true
+    combo_label.modulate.a = 1.0
+    combo_label.scale = Vector2(0.5, 0.5)
+    var t := create_tween()
+    t.tween_property(combo_label, "scale", Vector2(1.15, 1.15), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+    t.tween_property(combo_label, "scale", Vector2.ONE, 0.1)
+    t.tween_interval(1.1)
+    t.tween_property(combo_label, "modulate:a", 0.0, 0.3)
+    t.tween_callback(func(): combo_label.visible = false)

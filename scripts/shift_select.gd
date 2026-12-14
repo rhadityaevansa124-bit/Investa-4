@@ -13,6 +13,7 @@ extends Control
 ##   3. Kartu sedikit membesar saat disorot/dipilih (hover), dan "pop" saat tombol Pilih ditekan.
 ##   4. Badge kesulitan berdenyut (pulse) ringan.
 
+const UI := preload("res://scripts/ui_style.gd")
 const ART := "res://assets/ui/shift/"
 
 # Tata letak tombol (hasil tools/slice_shift_select.py, viewport 1280 x 696)
@@ -86,6 +87,7 @@ class ShiftCard extends RefCounted:
     var idle_from := 0.0       # detik mulai kucing/badge bergerak
     var phase := 0.0           # beda fase antar kartu agar tidak serempak
     var can_pick := false      # baru bisa dipilih setelah muncul
+    var locked := false        # belum terbuka (butuh bintang di shift sebelumnya)
 
 
 var _cards: Array[ShiftCard] = []
@@ -101,6 +103,8 @@ func _ready() -> void:
     bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
     add_child(bg)
     bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    bg.modulate = GameState.location_info()["tint"]
+    _build_location_picker()
 
     var ids: Array = GameState.SHIFT_ORDER
     for i in ids.size():
@@ -165,6 +169,21 @@ func _build_card(sid: String, index: int) -> ShiftCard:
     var b := _button("btn_pick_" + sid, _on_pick_pressed.bind(sid), root, origin)
     b.tooltip_text = "%s - %s" % [GameState.SHIFTS[sid]["name"], GameState.SHIFTS[sid]["level"]]
 
+    # shift terkunci: kartu diredupkan + keterangan syarat membukanya
+    if not GameState.is_unlocked(sid):
+        c.locked = true
+        root.modulate = Color(0.55, 0.55, 0.6, 0.0)
+        var tag := PanelContainer.new()
+        tag.add_theme_stylebox_override("panel", UI.box(Color("fff4df"), UI.BROWN, 18, 3, 8))
+        tag.position = body.get_center() - origin + Vector2(-140, -70)
+        tag.size = Vector2(280, 150)
+        tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        var tl := UI.fancy_label("TERKUNCI\n" + GameState.unlock_hint(sid), 17, UI.BROWN)
+        tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+        tag.add_child(tl)
+        root.add_child(tag)
+        tag.modulate = Color(1.8, 1.8, 1.7)   # menetralkan redup agar label tetap terang
+
     # jadwal kemunculan: satu per satu
     var delay := INTRO_DELAY + index * INTRO_STAGGER
     c.idle_from = delay + INTRO_TIME * 0.7
@@ -181,7 +200,7 @@ func _process(delta: float) -> void:
     for c in _cards:
         # --- sorotan / dipilih ---
         var over := false
-        if c.can_pick and not _locked:
+        if c.can_pick and not _locked and not c.locked:
             over = c.body_local.has_point(c.root.get_local_mouse_position())
         c.hover = move_toward(c.hover, 1.0 if over else 0.0, delta / HOVER_TIME)
         var hs := smoothstep(0.0, 1.0, c.hover)
@@ -243,6 +262,12 @@ func _on_pick_pressed(sid: String) -> void:
             continue
         if not c.can_pick:
             return
+        if c.locked:
+            Audio.meow("sad")
+            var shake := create_tween()
+            for dx in [10.0, -10.0, 6.0, 0.0]:
+                shake.tween_property(c.root, "position:x", c.base_pos.x + dx, 0.05)
+            return
         _locked = true
         # kartu "pop" sebentar, lalu mulai shift
         var t := create_tween()
@@ -251,6 +276,40 @@ func _on_pick_pressed(sid: String) -> void:
         await t.finished
         _pick(sid)
         return
+
+
+## Pemilih lokasi di pojok kanan atas: "<  Teras Kafe  >" (panah hanya aktif ke lokasi yang terbuka).
+func _build_location_picker() -> void:
+    var box := HBoxContainer.new()
+    box.position = Vector2(18, 14)
+    box.add_theme_constant_override("separation", 6)
+    add_child(box)
+    var loc := GameState.current_location
+    var prev := Button.new()
+    prev.text = "  <  "
+    prev.disabled = loc <= 0
+    prev.pressed.connect(_change_location.bind(-1))
+    box.add_child(prev)
+    var panel := PanelContainer.new()
+    panel.add_theme_stylebox_override("panel", UI.box(Color("fff4df"), Color("b98e5e"), 14, 3, 8))
+    var l := UI.fancy_label("%s  (%d/%d)" % [GameState.location_info()["name"], loc + 1, GameState.LOCATIONS.size()], 22, Color("7a3f1d"))
+    l.custom_minimum_size = Vector2(260, 40)
+    panel.add_child(l)
+    box.add_child(panel)
+    var nxt := Button.new()
+    nxt.text = "  >  "
+    nxt.disabled = loc >= GameState.unlocked_location
+    nxt.tooltip_text = "" if not nxt.disabled else "Raih %d bintang di Shift Sore untuk membuka lokasi berikutnya" % GameState.UNLOCK_STARS
+    nxt.pressed.connect(_change_location.bind(1))
+    box.add_child(nxt)
+    # rata kanan atas, supaya tidak menutupi logo/judul di kiri
+    box.position = Vector2(1280.0 - 18.0 - box.get_combined_minimum_size().x, 14)
+
+
+func _change_location(step: int) -> void:
+    GameState.current_location = clampi(GameState.current_location + step, 0, GameState.unlocked_location)
+    GameState.save_game()
+    GameState.go_to("res://scenes/shift_select.tscn")
 
 
 func _pick(id: String) -> void:

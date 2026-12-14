@@ -44,22 +44,20 @@ func _ready() -> void:
         _build_cat(content, happy)
 
     # --- subjudul ---
+    var perfect := GameState.shift_perfect
+    var rating := GameState.shift_rating
     var note := "Kerja bagus!"
-    if served >= target:
-        note = "Sempurna! Semua kucing puas."
+    if rating >= 3:
+        note = "Sempurna! Hitunganmu hebat."
     elif served == 0:
         note = "Tidak apa-apa, coba lagi ya!"
+    elif served >= target:
+        note = "Semua kucing terlayani!"
+    if GameState.just_unlocked_location >= 0:
+        note = "Lokasi baru: %s!" % GameState.location_info(GameState.just_unlocked_location)["name"]
     _centered(content, "%s  •  %s" % [info["name"], note], 26, SUB_BROWN, SUBTITLE_CENTER, Vector2(560, 40))
 
     # --- bintang rating ---
-    var rating := 0
-    var ratio := float(served) / float(target)
-    if ratio >= 1.0:
-        rating = 3
-    elif ratio >= 0.6:
-        rating = 2
-    elif served > 0:
-        rating = 1
     for i in range(3):
         var on: bool = i < rating
         var sz: Vector2 = STAR_ON_SIZE if on else STAR_OFF_SIZE
@@ -70,6 +68,19 @@ func _ready() -> void:
         var pop := create_tween()
         pop.tween_interval(0.45 + 0.22 * float(i))
         pop.tween_property(st, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+    # --- akurasi (kiri bintang) & topik yang perlu dilatih (kanan bintang) ---
+    var acc := int(round(100.0 * float(perfect) / float(target)))
+    _centered(content, "Akurasi", 18, SUB_BROWN, Vector2(570, 232), Vector2(200, 26))
+    _centered(content, "%d%%" % acc, 40, TEXT_DARK, Vector2(570, 268), Vector2(200, 50))
+    var weak := GameState.weakest_topic_this_shift()
+    var tip := "Pertahankan!"
+    var tip_title := "Latihan"
+    if weak != "":
+        tip = GameState.TOPIC_NAME[weak]
+        tip_title = "Perlu latihan"
+    _centered(content, tip_title, 18, SUB_BROWN, Vector2(1062, 232), Vector2(190, 26))
+    _centered(content, tip, 24, TEXT_DARK, Vector2(1062, 266), Vector2(190, 40))
 
     # --- angka statistik (naik perlahan dari 0) ---
     var l1 := _centered(content, "0", 44, TEXT_DARK, NUM_CENTERS[0], Vector2(220, 60))
@@ -91,9 +102,23 @@ func _ready() -> void:
     var idx: int = GameState.SHIFT_ORDER.find(GameState.current_shift)
     var next_id: String = GameState.SHIFT_ORDER[(idx + 1) % GameState.SHIFT_ORDER.size()]
     var next_name: String = GameState.SHIFTS[next_id]["name"]
+    var next_loc := GameState.current_location
+    if idx == GameState.SHIFT_ORDER.size() - 1:
+        # Shift terakhir selesai -> pindah ke lokasi berikutnya bila sudah terbuka, selain itu ulangi.
+        if GameState.current_location < GameState.unlocked_location:
+            next_loc = GameState.current_location + 1
+            next_name = "%s di %s" % [next_name, GameState.location_info(next_loc)["name"]]
+        else:
+            next_id = GameState.current_shift
+            next_name = "%s (raih %d bintang untuk membuka lokasi baru)" % [GameState.SHIFTS[next_id]["name"], GameState.UNLOCK_STARS]
     _button(content, "btn_shop", BTN_SHOP, _on_shop)
-    var nb := _button(content, "btn_next", BTN_NEXT, _on_next.bind(next_id))
-    nb.tooltip_text = "Berikutnya: %s" % next_name
+    var nb := _button(content, "btn_next", BTN_NEXT, _on_next.bind(next_id, next_loc))
+    if next_loc != GameState.current_location or next_id == GameState.current_shift:
+        nb.tooltip_text = "Berikutnya: %s" % next_name
+    elif GameState.is_unlocked(next_id):
+        nb.tooltip_text = "Berikutnya: %s" % next_name
+    else:
+        nb.tooltip_text = "%s masih terkunci (%s). Tombol ini mengulang shift ini." % [next_name, GameState.unlock_hint(next_id)]
     _button(content, "btn_menu", BTN_MENU, _on_menu)
 
     # --- animasi masuk ---
@@ -184,7 +209,10 @@ func _on_shop() -> void:
     GameState.go_to("res://scenes/shop.tscn")
 
 
-func _on_next(next_id: String) -> void:
+func _on_next(next_id: String, next_loc: int) -> void:
+    GameState.current_location = next_loc
+    if not GameState.is_unlocked(next_id):
+        next_id = GameState.current_shift   # belum terbuka -> ulangi shift ini
     GameState.start_shift(next_id)
     GameState.go_to("res://scenes/game.tscn")
 

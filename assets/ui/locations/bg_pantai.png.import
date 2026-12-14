@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cev8j86jgtunf"
-path="res://.godot/imported/index.icon.png-c7c55a22a4f9fc8d48116471639252b0.ctex"
+uid="uid://crdhf7eiq4nw6"
+path="res://.godot/imported/bg_pantai.png-05f37e8fb580cc44587f782926871ba4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://investa/index.icon.png"
-dest_files=["res://.godot/imported/index.icon.png-c7c55a22a4f9fc8d48116471639252b0.ctex"]
+source_file="res://assets/ui/locations/bg_pantai.png"
+dest_files=["res://.godot/imported/bg_pantai.png-05f37e8fb580cc44587f782926871ba4.ctex"]
 
 [params]
 
