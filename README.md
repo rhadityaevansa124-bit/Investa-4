@@ -57,7 +57,7 @@ Waktu kesabaran otomatis menyesuaikan jumlah bahan yang harus diseret.
 - **Rating bintang berdasarkan akurasi**: 3 bintang = semua kucing terlayani dan >= 80% benar di percobaan pertama;
   2 bintang = >= 50% benar pertama; 1 bintang = ada yang terlayani. Ringkasan menampilkan akurasi dan topik yang perlu dilatih.
 - **Shift terkunci**: Siang butuh 2 bintang di Pagi, Sore butuh 2 bintang di Siang (`GameState.UNLOCK_STARS`).
-- **Jeda** (tombol Jeda / Esc) menghentikan permainan; **Berhenti** meminta konfirmasi.
+- **Jeda** (tombol Esc) menghentikan permainan; **Berhenti** meminta konfirmasi.
 - **Cara Bermain** tampil otomatis di shift pertama dan bisa dibuka lagi dari Pengaturan.
 - **Mode Santai** (Pengaturan): tanpa batas waktu, koin x0,7.
 
@@ -107,7 +107,11 @@ Data simpan (koin, bintang) ada di `user://save.cfg`.
 Setelah Shift Pagi -> Siang -> Sore selesai dengan >= 2 bintang di Shift Sore, lokasi baru terbuka:
 Kafe Kota -> Teras Kafe -> Kafe Pantai -> Kafe Salju. Tiap lokasi punya latar sendiri (`assets/ui/locations/`, dulu dibuat oleh
 `tools/make_location_bg.py`), jumlah kucing tetap 5 per shift, tetapi kesabaran kucing habis lebih cepat (shift: x1 / x1,15 / x1,3; lokasi: x1 / x1,1 / x1,2 / x1,3).
-Ganti lokasi lewat panah di pojok kanan atas layar Pilih Shift. Data lokasi ada di `GameState.LOCATIONS`.
+Ganti lokasi lewat pemilih di pojok kanan atas layar Pilih Shift: panah untuk pindah satu lokasi, atau klik pil di tengah untuk
+membuka daftar semua lokasi. Lokasi yang dipilih berbingkai emas + centang; lokasi terkunci redup dan bergembok.
+Gambar mini lokasi (`loc_*.png`) dipotong dari `assets/ui/shift/reference_menu.png` oleh `tools/slice_location_menu.py`;
+gembok (`lock_big.png`) dipotong dari `reference_locked.png` oleh `tools/slice_lock.py`.
+Data lokasi ada di `GameState.LOCATIONS`.
 
 ## Penjelasan "Begini Caranya!"
 Saat kucing pergi karena kesabaran habis, atau setelah 3x salah sajikan untuk satu pelanggan, muncul panel bergambar

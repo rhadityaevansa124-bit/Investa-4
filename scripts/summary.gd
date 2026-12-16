@@ -55,6 +55,8 @@ func _ready() -> void:
         note = "Semua kucing terlayani!"
     if GameState.just_unlocked_location >= 0:
         note = "Lokasi baru: %s!" % GameState.location_info(GameState.just_unlocked_location)["name"]
+    if GameState.just_completed:
+        note = "Semua kafe sudah dikuasai!"
     _centered(content, "%s  •  %s" % [info["name"], note], 26, SUB_BROWN, SUBTITLE_CENTER, Vector2(560, 40))
 
     # --- bintang rating ---
@@ -113,7 +115,9 @@ func _ready() -> void:
             next_name = "%s (raih %d bintang untuk membuka lokasi baru)" % [GameState.SHIFTS[next_id]["name"], GameState.UNLOCK_STARS]
     _button(content, "btn_shop", BTN_SHOP, _on_shop)
     var nb := _button(content, "btn_next", BTN_NEXT, _on_next.bind(next_id, next_loc))
-    if next_loc != GameState.current_location or next_id == GameState.current_shift:
+    if GameState.just_completed:
+        nb.tooltip_text = "Lanjut ke ending"
+    elif next_loc != GameState.current_location or next_id == GameState.current_shift:
         nb.tooltip_text = "Berikutnya: %s" % next_name
     elif GameState.is_unlocked(next_id):
         nb.tooltip_text = "Berikutnya: %s" % next_name
@@ -210,6 +214,10 @@ func _on_shop() -> void:
 
 
 func _on_next(next_id: String, next_loc: int) -> void:
+    if GameState.just_completed:
+        GameState.just_completed = false
+        GameState.go_to("res://scenes/ending.tscn")
+        return
     GameState.current_location = next_loc
     if not GameState.is_unlocked(next_id):
         next_id = GameState.current_shift   # belum terbuka -> ulangi shift ini

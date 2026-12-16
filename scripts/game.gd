@@ -206,6 +206,10 @@ func _make_chip(rect: Rect2, text_x: float, text: String, font_size: int = 22) -
     v.name = "Value"
     v.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
     v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    v.set_meta("base_size", font_size)
+    v.set_meta("max_w", rect.end.x - text_x - 12.0)
+    v.custom_minimum_size.x = rect.end.x - text_x - 12.0
+    UI.fit_label_width(v)
     row.add_child(v)
     return chip
 
@@ -354,15 +358,6 @@ func _build_ui() -> void:
     _place(qlabel, Vector2(46, 2), Vector2(QUIT_RECT.size.x - 56.0, QUIT_RECT.size.y - 6.0))
     quit.add_child(qlabel)
 
-    var pause_btn := Button.new()
-    pause_btn.text = "Jeda"
-    UI.style_button(pause_btn, UI.ORANGE, 18, 48)
-    pause_btn.position = Vector2(QUIT_RECT.position.x + 6.0, QUIT_RECT.end.y + 6.0)
-    pause_btn.size = Vector2(QUIT_RECT.size.x - 12.0, 48)
-    pause_btn.focus_mode = Control.FOCUS_NONE
-    pause_btn.pressed.connect(_open_pause.bind(false))
-    add_child(pause_btn)
-
     # --- Label VIP (di atas kucing) dan KOMBO ---
     vip_label = UI.fancy_label("VIP", 24, Color("fff1a8"), false, UI.BROWN, 8)
     vip_label.position = Vector2(120, 88)
@@ -393,6 +388,7 @@ func _build_ui() -> void:
 func _run_intro() -> void:
     var info: Dictionary = GameState.SHIFTS[GameState.current_shift]
     progress_label.text = "Pelanggan 0/%d" % GameState.shift_target
+    UI.fit_label_width(progress_label)
     if not GameState.tutorial_seen:
         await _show_tutorial()
         if leaving:
@@ -470,6 +466,7 @@ func _next_customer() -> void:
     patience_bar.value = patience
     _update_patience_color()
     progress_label.text = "Pelanggan %d/%d" % [done + 1, GameState.shift_target]
+    UI.fit_label_width(progress_label)
     _clear_plates()
     _fill_shelf([])
     bubble_root.visible = false

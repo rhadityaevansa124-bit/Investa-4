@@ -51,6 +51,8 @@ const LOCATIONS := [
 var current_location: int = 0
 var unlocked_location: int = 0
 var just_unlocked_location: int = -1   # lokasi yang baru terbuka di shift terakhir (-1 = tidak ada)
+var just_completed: bool = false       # true bila shift ini menamatkan permainan (lokasi & shift terakhir lulus)
+var game_completed: bool = false       # permainan pernah tamat (disimpan)
 var coins: int = 250
 var stars: int = 0  # poin reputasi
 var owned_recipes: Array = []   # id resep yang dibeli (shop_data.gd)
@@ -94,6 +96,7 @@ func start_shift(id: String) -> void:
     current_shift = id
     shift_target = int(SHIFTS[id]["target"])
     just_unlocked_location = -1
+    just_completed = false
     shift_served = 0
     shift_coins = 0
     shift_stars = 0
@@ -119,6 +122,11 @@ func finish_shift(served: int, perfect: int = 0) -> void:
             and current_location == unlocked_location and unlocked_location < LOCATIONS.size() - 1:
         unlocked_location += 1
         just_unlocked_location = unlocked_location
+    # Shift terakhir di lokasi terakhir lulus -> permainan tamat (menampilkan layar ending).
+    if current_shift == SHIFT_ORDER[-1] and shift_rating >= UNLOCK_STARS \
+            and current_location == LOCATIONS.size() - 1:
+        just_completed = true
+        game_completed = true
     save_game()
 
 
@@ -294,6 +302,7 @@ func save_game() -> void:
     cfg.set_value("player", "current_location", current_location)
     cfg.set_value("player", "stats", stats)
     cfg.set_value("player", "tutorial_seen", tutorial_seen)
+    cfg.set_value("player", "game_completed", game_completed)
     cfg.set_value("settings", "volume", master_volume)
     cfg.set_value("settings", "fullscreen", fullscreen)
     cfg.set_value("settings", "relax", relax_mode)
@@ -324,6 +333,7 @@ func load_game() -> void:
             if TOPIC_NAME.has(t):
                 stats[t] = loaded_stats[t]
         tutorial_seen = bool(cfg.get_value("player", "tutorial_seen", false))
+        game_completed = bool(cfg.get_value("player", "game_completed", false))
         relax_mode = bool(cfg.get_value("settings", "relax", false))
         master_volume = float(cfg.get_value("settings", "volume", master_volume))
         fullscreen = bool(cfg.get_value("settings", "fullscreen", fullscreen))

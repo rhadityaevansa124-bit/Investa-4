@@ -82,9 +82,44 @@ func _add_hotspot(rect: Rect2, action: Callable) -> void:
 
 
 func _on_exit() -> void:
+    GameState.save_game()
     if OS.has_feature("web"):
-        return  # tidak ada "keluar" di browser
+        _exit_web()
+        return
     get_tree().quit()
+
+
+## Di browser get_tree().quit() tidak berbuat apa-apa. Coba tutup tab lewat JavaScript
+## (hanya berhasil bila tab dibuka oleh skrip); kalau gagal, tampilkan layar perpisahan
+## supaya tombol Keluar tetap terasa berfungsi.
+func _exit_web() -> void:
+    if has_node("ExitOverlay"):
+        return
+    if Engine.has_singleton("JavaScriptBridge"):
+        JavaScriptBridge.eval("window.close();", true)
+    var overlay := ColorRect.new()
+    overlay.name = "ExitOverlay"
+    overlay.color = Color(0.25, 0.12, 0.05, 0.92)
+    overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+    add_child(overlay)
+    overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+    var center := CenterContainer.new()
+    overlay.add_child(center)
+    center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    var col := VBoxContainer.new()
+    col.add_theme_constant_override("separation", 18)
+    center.add_child(col)
+
+    col.add_child(UI.label("Terima kasih sudah bermain!", 42))
+    var hint := UI.label("Progres kamu sudah tersimpan. Kamu bisa menutup tab ini.", 22)
+    col.add_child(hint)
+    var back := Button.new()
+    back.text = "Kembali ke Menu"
+    UI.style_button(back, UI.ORANGE, 22, 56)
+    back.focus_mode = Control.FOCUS_NONE
+    back.pressed.connect(func(): overlay.queue_free())
+    col.add_child(back)
 
 
 # ---------- Popup: Pengaturan & Credits ----------

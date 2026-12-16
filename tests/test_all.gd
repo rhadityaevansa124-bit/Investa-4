@@ -387,6 +387,12 @@ func _test_screens() -> void:
             for c in n._cards:
                 if c.locked: locked_n += 1
             check(locked_n == 2, "shift_select: 2 kartu terkunci (Siang, Sore)")
+            n._toggle_location_menu()
+            var rows: Array = n._menu.find_child("List", true, false).get_children()
+            var open_rows := rows.filter(func(r): return not r.disabled).size()
+            check(rows.size() == 4 and open_rows == 1, "daftar lokasi: 4 baris, hanya Kafe Kota terbuka")
+            n._toggle_location_menu()
+            check(n._menu == null, "daftar lokasi bisa ditutup")
         n.queue_free()
     for sh in ["pagi", "siang", "sore"]:
         GS.start_shift(sh)

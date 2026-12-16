@@ -96,6 +96,22 @@ static func stat_chip(kind: String, value: int, suffix: String) -> PanelContaine
 static func set_chip_value(chip: PanelContainer, value: int, suffix: String) -> void:
     var v: Label = chip.get_node("Row/Value")
     v.text = "%d %s" % [value, suffix]
+    fit_label_width(v)
+
+
+## Kecilkan font label (sampai min_size) supaya teks muat di lebar maksimum yang disimpan
+## di meta "max_w" (dan ukuran font dasar di meta "base_size"). Dipakai chip atas agar
+## teks tidak keluar dari bingkai saat angkanya bertambah panjang.
+static func fit_label_width(l: Label, min_size: int = 11) -> void:
+    if not l.has_meta("max_w"):
+        return
+    var max_w: float = l.get_meta("max_w")
+    var base: int = l.get_meta("base_size")
+    var font: Font = l.get_theme_font("font")
+    var size := base
+    while size > min_size and font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > max_w:
+        size -= 1
+    l.add_theme_font_size_override("font_size", size)
 
 
 ## Tekstur lingkaran (untuk gagang slider).
