@@ -21,6 +21,7 @@ const SFX := {
     "meow_sad": "res://assets/audio/meow_sad.ogg",      # salah / kesabaran habis
     "oven_in": "res://assets/audio/oven_in.ogg",        # kue masuk (oven) ke piring
     "coins": "res://assets/audio/coins.ogg",            # koin gemerincing
+    "fanfare": "res://assets/audio/fanfare_tamat.ogg",  # fanfare meriah saat ending (4,2 dtk)
 }
 
 const POOL_SIZE := 8
